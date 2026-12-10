@@ -7,6 +7,10 @@ between minor versions).
 
 ## [Unreleased]
 
+## [0.2.1-alpha] - 2026-12-10
+
+Push Manager gets an Advanced mode to browse `/data`, and Push Hack Home and the catalog get fixes.
+
 ### Added
 
 - Push Manager web UI: "Advanced mode" checkbox on the home page. It adds `/data` as a root and shows hidden files, so you can browse and download from all of `/data`. It is read-only: writes and folder ZIPs stay limited to the allowed roots.
