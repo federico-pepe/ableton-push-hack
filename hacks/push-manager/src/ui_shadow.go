@@ -672,7 +672,7 @@ func (fp *FilePanel) loadRoots() {
 
 // loadDir populates entries from a directory path via fileOps.List.
 func (fp *FilePanel) loadDir(path string) {
-	entries, err := fileOps.List(path)
+	entries, err := fileOps.List(path, false)
 	if err != nil {
 		log.Printf("shadow_ui FilePanel: list %q: %v", path, err)
 		fp.entries = nil

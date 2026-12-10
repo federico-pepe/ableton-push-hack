@@ -7,6 +7,10 @@ between minor versions).
 
 ## [Unreleased]
 
+### Added
+
+- Push Manager web UI: "Advanced mode" checkbox on the home page. It adds `/data` as a root and shows hidden files, so you can browse and download from all of `/data`. It is read-only: writes and folder ZIPs stay limited to the allowed roots.
+
 ### Fixed
 
 - Push Hack Home: every LED could stay dark after an app gave the surface back. push-manager switches the LEDs off on the way out and asks Push to repaint them, but the repaint was triggered by a 100 ms poll of the button intercept, which missed an app that held the surface for less than that. It happens when a device is loaded from Push's browser while an app stands in for the device view: the app opens on the old selection and closes again at once. The pads then stayed dark until each was played. The repaint is now asked for on every hand-back.
