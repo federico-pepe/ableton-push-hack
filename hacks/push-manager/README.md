@@ -159,6 +159,7 @@ push-manager keeps running while Push3 stops. The screen and MIDI come back abou
 ## Security model
 
 - **Path traversal prevention:** every path validated against `allowed_roots` via `filepath.Rel()`. Any path resolving outside the roots is rejected.
+- **Advanced mode:** the checkbox on the home page adds `advanced=1` to `/api/roots`, `/api/list` and `/api/download`. Then `/data` is a root, hidden files show, and any path under `/data` can be listed or downloaded. It is read-only: upload, delete, rename and copy stay on `allowed_roots`, and a folder ZIP is refused outside them. The choice is kept in the browser (`localStorage`).
 - **No auth:** trusted-network model — Push hotspot or local LAN only. Do not expose to internet.
 - **Read-only mode:** set `"read_only": true` in `hack.json` to disable all write operations.
 - **Root protection:** cannot delete or rename an allowed root directory itself.

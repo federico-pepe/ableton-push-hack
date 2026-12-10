@@ -8,7 +8,7 @@ own README has full request/response detail for every route below.
 
 **Routes:**
 
-`/api/list`, `/api/download`, `/api/upload`, `/api/delete`, `/api/rename`,
+`/api/list`, `/api/download` (and `/api/roots`) accept `?advanced=1`: any path under `/data`, read-only; `/api/upload`, `/api/delete`, `/api/rename`,
 `/api/copy`, `/api/unmount`, `/api/stats`, `/api/vst3` (GET: VST3 scan state; POST `{enabled}`: change it and restart the Push stack), `/api/update/{status,check,dismiss,settings,apply,ack}`
 (see push-manager's README, "Push Hack update"; `/api/status` also returns `hack_version`), `/api/assets/<path>`,
 `/api/display/{status,mode,image,screenshot,direct}` (`screenshot` is a GET

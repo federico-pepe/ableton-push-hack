@@ -114,7 +114,7 @@ func handleRoots(w http.ResponseWriter, r *http.Request) {
 		Removable bool  `json:"removable,omitempty"`
 	}
 
-	roots := make([]RootEntry, 0, len(config.AllowedRoots))
+	roots := make([]RootEntry, 0, len(config.AllowedRoots)+1)
 	for _, root := range config.AllowedRoots {
 		if root == "/run/media" {
 			// Expand to individual mounted drives only.
@@ -158,6 +158,11 @@ func handleRoots(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// Advanced mode: all of /data, read-only.
+	if r.URL.Query().Get("advanced") == "1" {
+		roots = append(roots, RootEntry{Path: advancedRoot, Name: "data (read-only)", Exists: true})
+	}
+
 	jsonResponse(w, roots)
 }
 
@@ -174,7 +179,7 @@ func handleList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	entries, err := fileOps.List(path)
+	entries, err := fileOps.List(path, r.URL.Query().Get("advanced") == "1")
 	if err != nil {
 		httpError(w, err)
 		return
@@ -192,7 +197,8 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	safe, err := fileOps.SafePath(path)
+	advanced := r.URL.Query().Get("advanced") == "1"
+	safe, err := fileOps.ReadPath(path, advanced)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
@@ -205,6 +211,11 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if info.IsDir() {
+		// Advanced mode: no zip of system folders (huge, /proc, /sys).
+		if !fileOps.InRoots(safe) {
+			http.Error(w, "folder download not allowed outside the allowed roots", http.StatusForbidden)
+			return
+		}
 		// Stream directory as zip
 		name := filepath.Base(safe) + ".zip"
 		w.Header().Set("Content-Type", "application/zip")

@@ -1,4 +1,12 @@
 // ── State ──────────────────────────────────────────────────────────────────
+// Advanced mode: browse /data, read-only. Kept in the browser.
+let ADV = localStorage.getItem('pm-advanced') === '1';
+const advQ = (first) => ADV ? (first ? '?' : '&') + 'advanced=1' : '';
+function setAdvanced(on) {
+  ADV = !!on;
+  localStorage.setItem('pm-advanced', ADV ? '1' : '0');
+  loadRoots(false);
+}
 const S = { path: null, crumbs: [], pendingDelete: null, pendingDeleteIsDir: false, renameInfo: null };
 const CLIP = { src: null, name: null };
 
@@ -331,6 +339,7 @@ const ROOT_DESCS = {
 function renderRoots(roots) {
   S.path=null; S.crumbs=[];
   renderHeader(); show('home');
+  const adv = $('adv-toggle'); if (adv) adv.checked = ADV;
   const grid = $('roots-grid');
   grid.innerHTML = '';
   roots.forEach(r => {
@@ -416,7 +425,7 @@ function renderDir(entries) {
             <button class="act-btn" data-action="copy"   title="Copy">⧉</button>
             <button class="act-btn" data-action="rename" title="Rename">✎</button>
             <button class="act-btn danger" data-action="delete" title="Delete folder">×</button>
-            <a class="act-btn" href="/api/download?path=${enc(entry.path)}" download="${esc(entry.name)}.zip" title="Download as ZIP">⤓</a>
+            <a class="act-btn" href="/api/download?path=${enc(entry.path)}${advQ()}" download="${esc(entry.name)}.zip" title="Download as ZIP">⤓</a>
           </div>
           <span class="folder-arrow">›</span>`;
         row.querySelector('.row-info').onclick = () => navigate(entry.path, entry.name);
@@ -445,12 +454,12 @@ function renderDir(entries) {
           <div class="row-actions">
             <button class="act-btn" data-action="copy"   title="Copy">⧉</button>
             <button class="act-btn" data-action="rename" title="Rename">✎</button>
-            <a class="act-btn" href="/api/download?path=${enc(entry.path)}" download="${esc(entry.name)}" title="Download">↓</a>
+            <a class="act-btn" href="/api/download?path=${enc(entry.path)}${advQ()}" download="${esc(entry.name)}" title="Download">↓</a>
             <button class="act-btn danger" data-action="delete" title="Delete">×</button>
           </div>`;
         row.querySelector('.row-info').onclick = () => {
           const a = document.createElement('a');
-          a.href = `/api/download?path=${enc(entry.path)}`;
+          a.href = `/api/download?path=${enc(entry.path)}${advQ()}`;
           a.download = entry.name;
           document.body.appendChild(a); a.click(); a.remove();
           toast('Downloading '+entry.name, 'info');
@@ -477,7 +486,7 @@ async function loadRoots(pushHistory=true) {
   if (pushHistory) history.pushState({view:'home'}, '');
   renderHeader(); show('home');
   $('roots-grid').innerHTML = '<div style="padding:32px 0;color:var(--grey-mid);font-size:14px">Loading…</div>';
-  try { renderRoots(await api('GET','/api/roots')); }
+  try { renderRoots(await api('GET','/api/roots'+advQ(true))); }
   catch(e) { $('roots-grid').innerHTML=`<div class="empty-state"><strong>Connection error</strong>${esc(e.message)}</div>`; }
 }
 
@@ -494,7 +503,7 @@ async function loadDir(path, pushHistory=true) {
   $('upload-bar').classList.remove('visible');
   renderSkeletons();
   try {
-    const entries = await api('GET', `/api/list?path=${enc(path)}`);
+    const entries = await api('GET', `/api/list?path=${enc(path)}${advQ()}`);
     renderDir(entries);
   } catch(e) {
     $('file-list').innerHTML=`<div class="empty-state"><strong>Error</strong>${esc(e.message)}</div>`;
@@ -511,7 +520,7 @@ window.addEventListener('popstate', async e => {
     $('upload-bar').classList.remove('visible');
     renderSkeletons();
     try {
-      const entries = await api('GET', `/api/list?path=${enc(state.path)}`);
+      const entries = await api('GET', `/api/list?path=${enc(state.path)}${advQ()}`);
       renderDir(entries);
     } catch(err) {
       $('file-list').innerHTML=`<div class="empty-state"><strong>Error</strong>${esc(err.message)}</div>`;

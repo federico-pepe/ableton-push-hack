@@ -59,9 +59,32 @@ func (f *FileOps) SafePath(raw string) (string, error) {
 	return "", fmt.Errorf("path not allowed: %s (must be under an allowed root)", raw)
 }
 
-// List returns directory entries for the given path.
-func (f *FileOps) List(dir string) ([]Entry, error) {
-	safe, err := f.SafePath(dir)
+// advancedRoot is the tree that Advanced mode can read.
+const advancedRoot = "/data"
+
+// ReadPath is SafePath for read-only calls (list, download). With advanced
+// set, any path under advancedRoot passes. Writes never use it: they stay
+// on SafePath.
+func (f *FileOps) ReadPath(raw string, advanced bool) (string, error) {
+	if advanced {
+		clean := filepath.Clean(raw)
+		if rel, err := filepath.Rel(advancedRoot, clean); err == nil && !strings.HasPrefix(rel, "..") {
+			return clean, nil
+		}
+	}
+	return f.SafePath(raw)
+}
+
+// InRoots reports whether path is under an allowed root.
+func (f *FileOps) InRoots(path string) bool {
+	_, err := f.SafePath(path)
+	return err == nil
+}
+
+// List returns directory entries for the given path. Advanced mode lists
+// any directory and shows hidden entries.
+func (f *FileOps) List(dir string, advanced bool) ([]Entry, error) {
+	safe, err := f.ReadPath(dir, advanced)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +107,7 @@ func (f *FileOps) List(dir string) ([]Entry, error) {
 		name := de.Name()
 
 		// Skip hidden files unless enabled
-		if !f.showHidden && strings.HasPrefix(name, ".") {
+		if !advanced && !f.showHidden && strings.HasPrefix(name, ".") {
 			continue
 		}
 
