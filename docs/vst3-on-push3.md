@@ -53,6 +53,7 @@ The fast path:
 | Dexed 1.0.1 (instrument) | The official Linux download does **not** load: it needs glibc 2.38 and Push has 2.35. Built from source on Ubuntu 22.04 it scans and is listed. |
 | JE8086 2.2.25 by The Usual Suspects (JP-8000 emulation, instrument) | Scans, loads and plays once its firmware is in the right folder. See [Plugins that need data files](#plugins-that-need-data-files). Factory performances load as presets. |
 | Airwindows effects (all 532; effects, audio) | All scan and are listed. OrbitKick, TapeDelay2 and VerbSevens load, run and sound right. See [Airwindows effects as VST3](#airwindows-effects-as-vst3). |
+| Diva 1.4.8 by u-he (instrument) | Scans, loads and plays once its license file is in place. See [Diva (u-he)](#diva-u-he). |
 | Shrub (Linux x86_64 download) | Does **not** load. It needs glibc 2.38. The scanner log says `version 'GLIBC_2.38' not found`. No older build and no source were available, so it cannot be fixed. |
 
 Rule of thumb: use a plugin built on Ubuntu 22.04 (glibc 2.35) or older. The
@@ -509,6 +510,36 @@ The file lists all 510 effect names in 22 categories. A folder with no installed
 plugin is hidden, so you can install more effects later and the folders fill. Check
 the destination first: `scp` replaces a file you already made. To add folders by hand,
 use **Folder...** in the web Browser, or edit the file over SSH.
+
+## Diva (u-he)
+
+Diva 1.4.8 for Linux loads and plays on Push (glibc 2.28 at most). Tested on
+2026-12-03.
+
+- Run the plugin's `install.sh` on a computer, or copy by hand: the whole `Diva`
+  folder to `/data/.u-he/Diva`, and a `.vst3` folder with the `.so` at
+  `Contents/x86_64-linux/Diva.so` in `/data/.vst3`. Copy the `.so`, do not link it.
+- The license is a plain text file with two lines: your name, then your serial.
+  There is no newline at the end. Put it at
+  `/data/.u-he/Diva/Support/com.u-he.Diva.user.txt`, owned by `ableton:users`.
+  Without it, Diva plays as a demo (crackling). Load Diva on a new track after
+  you copy the file: an open instance does not read it again.
+- Where to get the file: the Linux plugin writes it when you enter the serial.
+  Authorize Diva on a Linux computer and copy `~/.u-he/Diva/Support/com.u-he.Diva.user.txt`.
+  These did **not** work on Push: the Mac file `com.u-he.Diva.plist` (in
+  `/data/.u-he/` or in `Support/`), and the same two values as `KEY=value` lines
+  (plain or base64). Push VST Installer writes this file too, but it did not
+  run on our Mac.
+- `scripts/VST/diva-h2p-to-vstpreset.py` converts `.h2p` patches. Diva keeps its
+  state as the patch text with a `#pgm=<file>.h2p` first line, so the state is
+  that line plus the unchanged `.h2p`. The script rebuilds a `.vstpreset` that
+  Live saved, byte for byte, from its state. Class ID:
+  `D39D5B69D6AF42FA1234567844695661`.
+
+```bash
+./scripts/VST/diva-h2p-to-vstpreset.py /Library/Audio/Presets/u-he/Diva \
+    --out out-diva --install push.local
+```
 
 ## Convert Surge XT patches (`.fxp`) to presets
 
