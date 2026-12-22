@@ -102,6 +102,25 @@ push-manager can install a newer Push Hack release (`hacks/push-manager/src/upda
 - The helper runs from the old binary (`push-manager.prev`). The new binary is only trusted after it answers with the target `hack_version`.
 - A release must keep `-version` printing the release number, and `/api/status` returning `hack_version`. An update checks both.
 
+## User Mode can get stuck
+
+Push 3's firmware User mode (`0x0A` MODE_SWITCH sysex, or the physical User
+Mode button — both do the same thing) reroutes every pad/button/encoder/wheel
+event from the Live Port to the User Port, confirmed useful for a hack that
+wants raw control-surface input (`docs/push3-internals.md`, "User Mode").
+The physical button itself is detectable too: it sends `CC 59` plus the
+firmware echoing the `0x0A` sysex on both ports, instantly and reliably in
+every later retest (an initial test the same day saw neither — unresolved,
+trust the repeated result).
+
+**It can wedge with no software way out.** Seen on device twice, both times
+entered via the physical button and the stuck exit attempt was the sysex
+(`0A 00`) — pure software round trips (enter and exit both over sysex) were
+reliable every time. Leave and enter the same way until this is understood.
+**Recovery:** `ssh root@push.local`, `/etc/init.d/push3 stop` then `start` —
+**this restarts Live and loses unsaved changes in the open Set.** Never try
+User mode during a performance or with unsaved work open.
+
 ## USB-A port safety
 
 **Fix (in `midi.go`):** `waitForBootSettle()` defers all `/dev/snd` access until uptime ≥ 30s. Opening ALSA seq during the cold-boot USB-A enumeration window (~3–15s) wedges the port permanently until power-cycle. HTTP server starts immediately; MIDI/LED/Shadow-UI come online ~30s after cold boot.
