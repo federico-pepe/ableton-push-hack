@@ -10,6 +10,7 @@ between minor versions).
 ### Added
 
 - `scripts/VST/diva-h2p-to-vstpreset.py` turns u-he Diva `.h2p` patches into `.vstpreset` files for the Push User Library. Docs: Diva (Linux build) runs on Push as a VST3. Its license is the file `com.u-he.Diva.user.txt` in `/data/.u-he/Diva/Support/`.
+- `core/alsaseq`: `Client.ConnectTo` — the reverse of `Subscribe` (our port as sender, not receiver). Needed once before a direct write to a destination port that rejects an unconnected sender with `ENODEV`, confirmed for Push 3's User Port (the Live Port has no such requirement). Docs: `docs/push3-internals.md`, "User Mode".
 
 ## [0.2.1-alpha] - 2026-12-10
 
