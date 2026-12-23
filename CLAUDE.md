@@ -113,13 +113,19 @@ firmware echoing the `0x0A` sysex on both ports, instantly and reliably in
 every later retest (an initial test the same day saw neither — unresolved,
 trust the repeated result).
 
-**It can wedge with no software way out.** Seen on device twice, both times
-entered via the physical button and the stuck exit attempt was the sysex
-(`0A 00`) — pure software round trips (enter and exit both over sysex) were
-reliable every time. Leave and enter the same way until this is understood.
-**Recovery:** `ssh root@push.local`, `/etc/init.d/push3 stop` then `start` —
-**this restarts Live and loses unsaved changes in the open Set.** Never try
-User mode during a performance or with unsaved work open.
+**It used to wedge with no software way out — root cause found and fixed
+2026-12-23.** push-manager's MIDI intercept (the mechanism that stops button
+presses leaking to Live while a hack owns the surface, `surface_io.go`'s
+`deviceIO.intercept`) was never designed for a device already in User mode,
+where hardware has already rerouted input away from Live — turning that
+software neutering on anyway reliably wedged the firmware. push-manager now
+skips it entirely while Push3 is known to be in User mode
+(`pushInUserMode`, `midi.go`); confirmed clean across extensive on-device
+hammering after the fix. Full story: `docs/push3-internals.md`, "User
+Mode". **If it ever wedges again anyway:** `ssh root@push.local`,
+`/etc/init.d/push3 stop` then `start` restarts Live (**loses unsaved
+changes**) but is confirmed **not** to fix this specific wedge — go
+straight to a full power cycle.
 
 ## USB-A port safety
 

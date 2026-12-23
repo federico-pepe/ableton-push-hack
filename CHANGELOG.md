@@ -12,6 +12,10 @@ between minor versions).
 - `scripts/VST/diva-h2p-to-vstpreset.py` turns u-he Diva `.h2p` patches into `.vstpreset` files for the Push User Library. Docs: Diva (Linux build) runs on Push as a VST3. Its license is the file `com.u-he.Diva.user.txt` in `/data/.u-he/Diva/Support/`.
 - `core/alsaseq`: `Client.ConnectTo` — the reverse of `Subscribe` (our port as sender, not receiver). Needed once before a direct write to a destination port that rejects an unconnected sender with `ENODEV`, confirmed for Push 3's User Port (the Live Port has no such requirement). Docs: `docs/push3-internals.md`, "User Mode".
 
+### Fixed
+
+- push-manager: User mode (`docs/push3-internals.md`) could reliably wedge Push 3 at the firmware level when an app took the surface (`SurfaceOpen`) right after the physical User Mode button — only a power cycle recovered it, never an app restart. Cause: the MIDI intercept (`deviceIO.intercept`) was flipping on while Push3's firmware had already rerouted input away from the Live Port, which it was never designed for. It now skips the intercept entirely while Push3 is known to be in User mode.
+
 ## [0.2.1-alpha] - 2026-12-10
 
 Push Manager gets an Advanced mode to browse `/data`, and Push Hack Home and the catalog get fixes.
