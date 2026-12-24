@@ -10,6 +10,9 @@ between minor versions).
 ### Added
 
 - `scripts/VST/diva-h2p-to-vstpreset.py` turns u-he Diva `.h2p` patches into `.vstpreset` files for the Push User Library. Docs: Diva (Linux build) runs on Push as a VST3. Its license is the file `com.u-he.Diva.user.txt` in `/data/.u-he/Diva/Support/`.
+- PushHack Remote Script (0.5.1): `session.duplicate_clip_to` and `session.move_clip`, both `{from: {track, scene}, to: {track, scene}}` — copies a clip to an empty slot, or copies then deletes the source. Live's `ClipSlot` has no move of its own. Built for push-hack-slate's Song Mode edit mode; that ended up doing duplicate/delete/move entirely as local edits to its own authored Timeline instead, so these two are currently unused by it, but stay as general-purpose session commands.
+- PushHack Remote Script (0.5.2): `session.get`'s clip cell gains a 5th element, `position` — the clip's own `Clip.playing_position` in beats, 0 unless it's actually playing or recording. Built for an accurate per-clip playhead in push-hack-slate's Song Mode; that design was dropped (a global position computed from `transport.get`'s single shared clock, and later a sequencer-driven position, replaced it — different tracks' clips aren't phase-locked to any one shared clock), so `position` is currently unread, but still a generally useful addition to the cell shape.
+- PushHack Remote Script (0.5.3): `session.fire_clip`/`stop_clip` take an optional `quantized: false` to force `clip_trigger_quantization` to 0 (None) for that call instead of waiting for the next launch-quantization boundary (commonly 1 bar). Needed by push-hack-slate's Song Mode sequencer: it drives its own playhead and fires/stops clips to match it directly, so a delayed stop meant audio kept playing after Slate had already decided it should stop.
 
 ## [0.2.1-alpha] - 2026-12-10
 
