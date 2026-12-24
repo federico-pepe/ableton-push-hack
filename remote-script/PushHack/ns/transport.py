@@ -8,6 +8,7 @@ MAX_TEMPO = 999.0
 
 def snapshot(song):
     return {
+        "name": str(song.name),
         "playing": bool(song.is_playing),
         "tempo": round(float(song.tempo), 4),
         "beat": round(float(song.current_song_time), 3),
