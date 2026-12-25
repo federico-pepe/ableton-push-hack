@@ -17,7 +17,7 @@ Today the only mitigation is manual: uninstall before updating, reinstall after 
 
 ## Phase 0 — Device discovery: RESULTS (2026-08-16)
 
-Probed against the live device (AbletonOS `abletonos-x86_64-intel-v3.21`, serial 37589789) over read-only SSH.
+Probed against the live device (AbletonOS `abletonos-x86_64-intel-v3.21`) over read-only SSH.
 
 ### Confirmed — design foundations hold
 
