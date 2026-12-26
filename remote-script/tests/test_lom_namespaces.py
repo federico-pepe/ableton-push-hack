@@ -204,14 +204,14 @@ class SessionTest(Base):
         self.assertEqual(len(d["grid"]), 3)       # scenes
         self.assertEqual(len(d["grid"][0]), 3)    # tracks
         self.assertEqual(d["grid"][0][0], 0)
-        self.assertEqual(d["grid"][1][0], [0x112233, "Beat", 1, 8.0])
+        self.assertEqual(d["grid"][1][0], [0x112233, "Beat", 1, 8.0, 0.0])
         self.assertEqual(d["scenes"][2]["name"], "Chorus")
         self.assertEqual((d["total_tracks"], d["total_scenes"]), (3, 3))
 
     def test_window_and_limits(self):
         d = self.ok("session", "get", track_offset=1, track_count=1, scene_offset=2, scene_count=5)
         self.assertEqual(len(d["grid"]), 1)
-        self.assertEqual(d["grid"][0], [[0x112233, "Pad", 0, 4.0]])
+        self.assertEqual(d["grid"][0], [[0x112233, "Pad", 0, 4.0, 0.0]])
         self.fails("session", "get", "too_big", track_count=100, scene_count=100)
 
     def test_recording_and_triggered(self):

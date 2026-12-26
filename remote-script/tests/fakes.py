@@ -1,5 +1,6 @@
 class FakeSong(object):
     def __init__(self):
+        self.name = "Test Set"
         self.is_playing = False
         self.tempo = 120.0
         self.current_song_time = 0.0
