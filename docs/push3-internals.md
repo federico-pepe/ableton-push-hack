@@ -459,6 +459,8 @@ Client 130: RtMidi Output Client (User)
 
 When push-manager is running it appears as an additional client (`131+`) also subscribed to `16:0`; every subscriber receives client 16's events simultaneously — the sequencer broadcasts. This is the correct interception mechanism.
 
+**Writing to the User Port (`16:1`) needs an explicit connection first — the Live Port doesn't.** `core/alsaseq`'s direct-write methods (`SendNote`, `SendCC`, `WriteEvent`) reach `16:0` unsolicited, which is how push-manager's LED API already works. The same unsolicited write to `16:1` fails with `ENODEV`, confirmed on device — its kernel driver only accepts events from a sender it has an explicit subscription from. Fix: a one-time call to the *reverse* of `Client.Subscribe` (which subscribes our port to receive from a source) — make our own port the sender and `16:1` the destination, using the exported `IoctlSubscribePort`/`SubOff*`/`SubSize` constants directly (`core/alsaseq` has no built-in helper for this direction yet). `push-hack-slate`'s `src/usermode.go` (`connectTo`) has a working implementation. `EBUSY` from a repeat call just means it's already connected — not an error worth surfacing.
+
 **⚠ Client numbering shifts at boot** if external MIDI devices are connected to the USB-A port or MIDI I/O ports before Push3 starts. Each additional device claims the next available client number, so the Push 3 built-in port that is normally at `16:0` may appear at `18:0` or higher. Typical numbering with a USB-A keyboard connected at boot:
 - `16:0` — USB MIDI keyboard
 - `18:0` or `20:0` — Push 3 Live Port
@@ -537,8 +539,7 @@ Two more facts for a hack that owns the surface:
   button chord hides the releases from Push3, which then believes the
   buttons are still held. Seen on device: Shift + Help to open, then Play
   acted as Shift + Play (the button lit, nothing played).
-- **Push's User button sends no MIDI** in standalone. It never reaches the
-  sequencer, so it cannot be part of a hack's chord.
+- **Push's User Mode button was seen to send no MIDI** in standalone on this date — later retested and found unreliable; see "User Mode" below for the corrected, repeatable finding (it does send MIDI, at least in every later test).
 
 #### SysEx manufacturer / known messages
 
@@ -548,7 +549,7 @@ The values were read from the file on 2026-11-09:
 
 | Id | Name | Notes |
 |----|------|-------|
-| `0x0A` | MODE_SWITCH | `00` Live mode, `01` User mode |
+| `0x0A` | MODE_SWITCH | `00` Live mode, `01` User mode. Tested on device, see below. |
 | `0x20` | PAD_VELOCITY_CURVE | Sent in chunks of 16 values |
 | `0x26` | SET_PAD_PARAMETER | `26 07 <pad> <value> 00` |
 | `0x37` | SET_AUDIO_CONTROLS | |
@@ -570,6 +571,36 @@ Live Port are replies to polls from Push3: `0x3A` once a second and `0x38` about
 external clock, ADC overflow flags). They carry no LED state and no touch data.
 
 Full Push 2 MIDI implementation documented at https://github.com/Ableton/push-interface — Push 3 is a superset. For the exact Push 3 control→CC/Note assignments verified on hardware, see [`push3-button-map.md`](push3-button-map.md); for the LED color indices (same palette for pad Note-velocity and button CC-value), see [`push3-led-colors.md`](push3-led-colors.md).
+
+#### User Mode — tested on device, standalone (2026-12-22)
+
+Push 3's User mode is fully software-controllable — the physical "User Mode" button (CC 59, top-right cluster) is not required for any of this, and is just one more way to trigger the same switch.
+
+**Trigger it with the `0x0A` MODE_SWITCH sysex**, sent to the Live Port: `F0 00 21 1D 01 01 0A 01 F7` (User mode), `F0 00 21 1D 01 01 0A 00 F7` (Live mode, reverts). Sent over the ALSA sequencer (python-rtmidi on-device; a raw `amidi -S` to `hw:0,0,0` fails with `Device or resource busy` since the kernel client already owns it — go through the sequencer, not the rawmidi device). The firmware echoes the exact sysex back out on both the Live Port and the User Port — no separate ack message.
+
+**The physical button does the identical switch, and — corrected after retesting — does send MIDI.** Earlier in this same session it twice appeared to send nothing (subscribing to all three ports while pressing it showed only the input reroute, no button event), which is what the first version of this note said. Retested later the same day and it was completely reliable across repeated presses: the button sends **`CC 59` (127 on press, 0 on release)**, immediately followed by the firmware broadcasting the exact **`0x0A` MODE_SWITCH sysex** (`0A 01` or `0A 00`, alternating each press) as a notification — both the CC and the sysex land on **both** the Live Port and the User Port simultaneously. This is a complete, instant, reliable signal: a hack watching `16:0` (or `16:1`) for that sysex knows the instant the button is pressed and exactly which mode it's switching to, no polling or guessing needed. Why it looked silent twice earlier is unresolved — possibly a timing issue in that test, not reproduced since. Trust the repeated, reliable result over the earlier one until it's understood.
+
+**What User mode does, confirmed either way it's triggered:**
+
+- **Every control reroutes from the Live Port to the User Port**: pads, both encoder rows (CC 71–78), the jog wheel (CC 70/93/94/95), the tempo/volume wheel and their touches (CC 14/79, notes 8/10), the touch strip (pitch bend + note 12), and transport/edit buttons (CC 85/86/65 seen so far) all arrive on `16:1` instead of `16:0`. Pads also still carry full MPE (per-channel poly aftertouch, pitch bend, CC74) when the open track is an MPE instrument — confirmed, it is not stripped down to plain Note On/Off. The User Port already auto-connects to Live's own `midi_out_2` input (see the port topology above), so a hack reading `16:1` sees every raw control-surface event, independent of the Remote Script, with zero extra wiring needed to still reach Live.
+- **LEDs follow the same split.** push-manager's `POST /api/midi/led` (and its other LED writes) target the Live Port and have no effect in User mode — a raw Note On (pad) or CC (button) sent **to the User Port instead**, velocity/value = palette index, lights it normally. Confirmed: two pads lit green over `16:1` while the display was simultaneously showing a custom color — input, LEDs and the screen are all independently drivable from a hack during User mode. A pad/button lit this way stays lit after reverting to Live mode until pressed or otherwise repainted — same already-documented pattern as Push Hack Home's surface hand-back (`CHANGELOG.md`, 0.2.1-alpha) — so a hack should clear or repaint what it lit before leaving User mode.
+- SSH and push-manager's HTTP API stayed fully responsive throughout every test — the host side never hangs.
+
+**One cosmetic difference between the two triggers**, and it doesn't matter in practice: pressed physically, the screen shows a plain logo (firmware-drawn — push-manager's `/api/display/screenshot` stayed byte-identical to the pre-switch Live frame, since it only sees what's written to the push-display shared framebuffer, not this). Triggered by the sysex instead, the screen just sits frozen on Live's last frame — Live's Remote Script never sees the rerouted input, so it has nothing new to draw, and nothing tells the firmware to swap to its logo either. Neither matters for a hack: **push-manager's display takeover reaches the real screen in both cases.** With Push 3 in User mode (either trigger), `POST /api/display/mode {"mode":2}` followed by `POST /api/display/frame` (raw BGR565) replaced whatever was showing with the pushed color on the physical panel — confirmed visually both times. So a hack can fully drive the screen *and* read raw control-surface MIDI from `16:1` at the same time, with Live running underneath untouched by either, triggered entirely from software.
+
+**⚠ It could get stuck — root cause found and fixed 2026-12-23, after a long on-device investigation.** Across two sessions, User mode reliably wedged Push3 at the firmware level: every control stuck routed to the User Port, screen frozen, the physical User Mode button itself unresponsive, while push-manager's HTTP API and SSH stayed completely normal throughout (a firmware/input-layer hang, not a system hang). Only a full power cycle recovered it — an app-level `/etc/init.d/push3 stop`/`start` was tried many times, confirmed clean (the reacting hack verified dead first), and never once fixed it.
+
+The actual cause: push-manager's MIDI intercept (`deviceIO.intercept`, `surface_io.go` — the mechanism that neutralizes button/pad events before Live's own RtMidi layer reads them, so a hack owning the surface doesn't leak input to Live) was never designed for a device already in User mode, where hardware has *already* rerouted every control away from the Live Port. Turning that software-level neutering on anyway — exactly what happens when an app calls `SurfaceOpen` right after the physical button, e.g. [push-hack-slate](https://github.com/anscarlett/push-hack-slate)'s User mode support — reliably wedges the firmware. This was isolated by bisection on real hardware: `connectTo`, `LightAll`/`ClearAll`, and even the raw display takeover API (`/api/display/mode` + `/api/display/frame`, no surface ownership at all) were each tested in heavy isolation and never wedged, repeatedly, under hard hammering of the button. Two delay-based fixes were tried first (on the theory it was a timing race) and neither helped — confirming it isn't about timing, but about the intercept flag being flipped on at all while in this state.
+
+**The fix:** push-manager now skips the intercept entirely whenever it knows Push3 is in User mode (tracked from the button's own broadcast — `pushInUserMode`, `midi.go`), rather than trying to time around it. A remaining race (two independent consumers of the same broadcast — push-manager's own listener and whichever app's `SurfaceOpen` call triggers `take()` — have no guaranteed order) gets a short, deliberately small wait-and-recheck (`modeSwitchRaceMargin`, 50ms) rather than another long delay. Confirmed clean across extensive hammering after the fix, including many full enter/exit cycles and sustained rapid toggling.
+
+Recovery, if it ever wedges again: `ssh root@push.local`, `/etc/init.d/push3 stop` then `start` restarts Push3 and Live (**loses unsaved Set changes**) but **does not fix this specific wedge** — confirmed repeatedly. Go straight to a full power cycle (hold power until off, wait ~15s, power on).
+
+**BGR565 byte order note:** the field order is B(5) G(6) R(5), not R(5) G(6) B(5) — `0xF800` renders as pure blue, not red.
+
+**`GET_HOST_MODE` is unrelated to Live/User state, for the record.** `0x3E` is a real, host-queryable command (`F0 00 21 1D 01 01 3E F7` gets a reply, unlike the passive-only `0x38`/`0x3A` polls) but its reply stayed `3E 01` in Live mode, in User mode, and after reverting, triggered either by sysex or the physical button — it does not track MODE_SWITCH state, so it's reporting something else (maybe "a host app is running"). Not needed anyway now that the button's own CC 59 + echoed sysex (above) gives a direct, instant signal.
+
+**Confirmed working recipe: button-only entry/exit, screen and LEDs fully serialized to it.** A background process subscribed to the Live Port (`16:0`), watching for System Exclusive starting with `F0 00 21 1D 01 01 0A`: byte 8 `01` means the button just switched to User mode, `00` means it just switched back. Reacting to each: on `01`, `POST /api/display/mode {"mode":2}` then `/api/display/frame` paints the screen, and a raw Note On sent to the User Port (`16:1`) lights pads; on `00`, `POST /api/display/mode {"mode":0}` restores passthrough, and a Note On velocity 0 sent to the **Live Port** clears the pads (LEDs follow whichever port is currently live, per above). Tested over three full press/release cycles in a row — screen and pad row flipped instantly and correctly every time, fully reverted to normal Live operation after the last press, no wedge. No software-triggered sysex needed anywhere in this flow — the button alone drives the whole thing, which also sidesteps the button-entry/sysex-exit wedge pattern above by never mixing the two triggers.
 
 ### Audio — real hardware is exclusive, a virtual sound card works (2026-08-27)
 

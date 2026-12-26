@@ -207,7 +207,30 @@ type deviceIO struct {
 	padsLive bool // the owner leaves the pads to Live: they show Live's lights
 }
 
+// modeSwitchRaceMargin covers the race between two independent consumers
+// of the same MODE_SWITCH broadcast: push-manager's own MIDI listener
+// (which sets pushInUserMode, midi.go) and whichever app's SurfaceOpen
+// call lands here, through its own, separately-timed detection of the
+// same event. Nothing orders the two, so a request arriving within this
+// margin of the last broadcast gets one short wait and a second look at
+// pushInUserMode before trusting it -- cheap, and only taken on the rare
+// request that's unlucky enough to race it.
+const modeSwitchRaceMargin = 50 * time.Millisecond
+
+// intercept turns the MIDI neutering on or off -- except turning it on
+// while Push3 is in firmware User mode (pushInUserMode, midi.go), which is
+// skipped entirely: found 2026-12-23 to reliably wedge the device, and
+// it's redundant there anyway, since hardware has already rerouted every
+// control away from the Live Port. See lastModeSwitchNs's comment.
 func (d *deviceIO) intercept(on bool, pass []int) {
+	if on {
+		if last := lastModeSwitchNs.Load(); last != 0 && time.Since(time.Unix(0, last)) < modeSwitchRaceMargin {
+			time.Sleep(modeSwitchRaceMargin)
+		}
+		if pushInUserMode.Load() {
+			return
+		}
+	}
 	data := ensureMidiFilt()
 	if data == nil {
 		return
@@ -250,6 +273,11 @@ const liveSettle = 120 * time.Millisecond
 // Shift + Play: the button lights, nothing runs (seen on device in Riffs,
 // 2026-10-17; Stacks hit the same before Home). So: tell Push3 Shift and
 // Help are up, through its own input, and give it time to read them.
+//
+// (A similar-looking race with the User Mode button was suspected and
+// tried here first -- delaying this function didn't fix the wedge it
+// caused; see intercept's comment and lastModeSwitchNs for the actual
+// cause and fix, which isn't timing-related at all.)
 func settleLive() {
 	if data := ensureMidiFilt(); data == nil || data[4] != 0 {
 		return // the intercept is on already: Live sees no buttons anyway
