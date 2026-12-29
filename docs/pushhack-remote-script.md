@@ -80,7 +80,7 @@ Live's Log.txt), `bad_arg`, `no_changes`, `bad_track`, `bad_scene`, `bad_device`
 ## Namespaces
 
 ### transport
-`get` (playing, tempo, beat, signature, loop, punch, metronome, record, undo state), `play`, `stop`,
+`get` (the Set's own name, playing, tempo, beat, signature, loop, punch, metronome, record, undo state), `play`, `stop`,
 `play_toggle`, `continue`, `set_tempo {v}`, `set_time {v}`, `set_loop {start, length}`,
 `set_loop_on {on}`, `set_punch_in {on}`, `set_punch_out {on}`,
 `set {metronome, record_mode, session_record, overdub, groove_amount, swing}`, `undo`, `redo`,
@@ -97,9 +97,13 @@ Routing is set by display name ("Ext. In", "1/2", "Main"; case does not matter).
 
 ### session
 `get {track_offset, track_count, scene_offset, scene_count}`: a window of the clip grid. A slot is
-`0` (no clip) or `[color, name, state, length]` (state: 0 stopped, 1 playing, 2 queued, 3 recording).
-`fire_clip`, `stop_clip`, `fire_scene {scene, as_selected}`, `stop_all`, `create_clip {track, scene,
-length}`, `delete_clip`, `capture_scene`, `select_scene`, `select_clip_slot`, `create_scene`,
+`0` (no clip) or `[color, name, state, length, position]` (state: 0 stopped, 1 playing, 2 queued, 3
+recording; position is the clip's own playing position in beats, 0 unless state is 1 or 3).
+`fire_clip`, `stop_clip` (both take an optional `quantized: false` to act immediately instead of
+waiting for the next launch-quantization boundary), `fire_scene {scene, as_selected}`, `stop_all`, `create_clip {track, scene,
+length}`, `delete_clip`, `duplicate_clip_to {from: {track, scene}, to: {track, scene}}` (copies the
+clip; the target slot must be empty), `move_clip` (same shape, deletes the source after copying),
+`capture_scene`, `select_scene`, `select_clip_slot`, `create_scene`,
 `duplicate_scene`, `delete_scene`, `set_scene {scene, name, color, tempo}`.
 
 ### device
