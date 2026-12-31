@@ -14,7 +14,8 @@ between minor versions).
 
 ### Fixed
 
-- push-manager: User mode (`docs/push3-internals.md`) could reliably wedge Push 3 at the firmware level when an app took the surface (`SurfaceOpen`) right after the physical User Mode button — only a power cycle recovered it, never an app restart. Cause: the MIDI intercept (`deviceIO.intercept`) was flipping on while Push3's firmware had already rerouted input away from the Live Port, which it was never designed for. It now skips the intercept entirely while Push3 is known to be in User mode.
+- push-manager: Push 3 could lock up in User mode when an app took the surface right after a press of the User button. Only a power cycle helped. The cause was the MIDI intercept, which went on while Push was in User mode. The intercept now stays off in User mode, for apps, `/api/midi/filter`, the chords and the MIDI tab. When Push goes back to Live mode, the intercept goes on again if an app still holds the buttons, so its presses do not reach Live. Docs: `docs/push3-internals.md`, "User Mode".
+- push-manager: a clear of all LEDs does not write the LED of the User button (CC 59) in User mode, or for 1 second after a mode switch. At other times it clears this LED like the others.
 - `Surface.Open`: taking the surface straight from outside (Live's own view) into a specific, already-running app flashed push-manager's own Home screen for a fraction of a second first, even though nothing asked to see Home — `Open` detoured through it unconditionally whenever the surface was "outside", before `open`'s own direct outside-to-app path (no Home involved) ever got a chance to run. Now skips the detour when it isn't needed. Seen via push-hack-slate's User mode screen.
 
 ## [0.2.1-alpha] - 2026-12-10

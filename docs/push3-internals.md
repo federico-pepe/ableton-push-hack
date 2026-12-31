@@ -592,7 +592,15 @@ Push 3's User mode is fully software-controllable — the physical "User Mode" b
 
 The actual cause: push-manager's MIDI intercept (`deviceIO.intercept`, `surface_io.go` — the mechanism that neutralizes button/pad events before Live's own RtMidi layer reads them, so a hack owning the surface doesn't leak input to Live) was never designed for a device already in User mode, where hardware has *already* rerouted every control away from the Live Port. Turning that software-level neutering on anyway — exactly what happens when an app calls `SurfaceOpen` right after the physical button, e.g. [push-hack-slate](https://github.com/anscarlett/push-hack-slate)'s User mode support — reliably wedges the firmware. This was isolated by bisection on real hardware: `connectTo`, `LightAll`/`ClearAll`, and even the raw display takeover API (`/api/display/mode` + `/api/display/frame`, no surface ownership at all) were each tested in heavy isolation and never wedged, repeatedly, under hard hammering of the button. Two delay-based fixes were tried first (on the theory it was a timing race) and neither helped — confirming it isn't about timing, but about the intercept flag being flipped on at all while in this state.
 
-**The fix:** push-manager now skips the intercept entirely whenever it knows Push3 is in User mode (tracked from the button's own broadcast — `pushInUserMode`, `midi.go`), rather than trying to time around it. A remaining race (two independent consumers of the same broadcast — push-manager's own listener and whichever app's `SurfaceOpen` call triggers `take()` — have no guaranteed order) gets a short, deliberately small wait-and-recheck (`modeSwitchRaceMargin`, 50ms) rather than another long delay. Confirmed clean across extensive hammering after the fix, including many full enter/exit cycles and sustained rapid toggling.
+**The fix:** push-manager never has the intercept on while Push 3 is in User mode. One gate (`src/intercept.go`) makes every change to the intercept: Push Hack Home, the apps, `/api/midi/filter`, the chords and the MIDI tab. The gate reads the MODE_SWITCH broadcast:
+
+- When Push goes to User mode, the gate switches the intercept off.
+- If an app takes the buttons in User mode, the gate remembers the request and keeps the intercept off.
+- When Push goes back to Live mode, the gate waits 120 ms. If the owner still holds the buttons, it then switches the intercept on.
+
+The first version of the fix (skip the intercept in User mode) had no wedge in many enter and exit cycles on a device. The gate replaces that version. **The gate is not tested on a device yet.**
+
+**Limit:** push-manager knows the mode only from the broadcast. If push-manager restarts while Push is in User mode, it assumes Live mode until the next switch.
 
 Recovery, if it ever wedges again: `ssh root@push.local`, `/etc/init.d/push3 stop` then `start` restarts Push3 and Live (**loses unsaved Set changes**) but **does not fix this specific wedge** — confirmed repeatedly. Go straight to a full power cycle (hold power until off, wait ~15s, power on).
 

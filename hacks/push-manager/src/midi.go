@@ -22,7 +22,6 @@ package main
 //   GET /api/midi/stream            — SSE live stream
 
 import (
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -32,7 +31,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -612,38 +610,6 @@ func startMidiReader() {
 	}()
 }
 
-// lastModeSwitchNs is the UnixNano of the last MODE_SWITCH sysex seen from
-// Push3 -- either the physical User Mode button's own broadcast, or a hack
-// sending the sysex itself (both look identical on the wire). pushInUserMode
-// is whether that last sysex put Push3 in User mode (true) or Live mode
-// (false).
-//
-// A device wedge, reproduced reliably on hardware across many attempts,
-// turned out not to be a timing race: isolating every piece of what an app
-// taking the surface does (connectTo, LightAll/ClearAll, the raw display
-// takeover API) showed none of them wedge the device, repeatedly, under
-// heavy hammering -- only take()'s MIDI intercept flip (settleLive then
-// data[4]=1, surface_io.go) does, regardless of how long it's delayed after
-// the toggle (two different delay-based fixes were tried and both still
-// wedged). The actual fix: don't flip the intercept at all while Push3 is
-// in User mode. It's redundant there anyway -- hardware has already
-// rerouted every control away from the Live Port, so Live can't see button
-// presses regardless of this software-level neutering, which was never
-// designed for a state where Push3's own input path is already elsewhere.
-// See docs/push3-internals.md, "User Mode", and push-hack-slate's
-// investigation. Found 2026-12-23.
-var lastModeSwitchNs atomic.Int64
-var pushInUserMode atomic.Bool
-
-var modeSwitchPrefix = []byte{0xF0, 0x00, 0x21, 0x1D, 0x01, 0x01, 0x0A}
-
-func noteModeSwitch(payload []byte) {
-	if len(payload) == 9 && bytes.Equal(payload[:7], modeSwitchPrefix) {
-		lastModeSwitchNs.Store(time.Now().UnixNano())
-		pushInUserMode.Store(payload[7] == 1)
-	}
-}
-
 // midiSeqHandler adapts push-manager's MIDI processing to alsaseq.Handler.
 type midiSeqHandler struct{}
 
@@ -655,7 +621,9 @@ func (midiSeqHandler) VarLen(evType uint8, src alsaseq.Addr, payload []byte) {
 	if evType != alsaseq.EvSysEx {
 		return
 	}
-	noteModeSwitch(payload)
+	if user, ok := parseModeSwitch(payload); ok {
+		intercept.modeSwitch(user)
+	}
 	if power.observe(payload, time.Now()) { // power.go, release.go
 		go surface.PowerPress()
 	}
@@ -1228,15 +1196,10 @@ func initMidiChords() {
 			CCs:         []uint8{49, 30}, // cc=49 (0x31) + cc=30 (0x1E)
 			Description: "Toggle MIDI intercept",
 			action: func() {
-				data := ensureMidiFilt()
 				newState := false
-				if data != nil {
-					if data[4] == 0 {
-						data[4] = 1
-						newState = true
-					} else {
-						data[4] = 0
-					}
+				if ensureMidiFilt() != nil {
+					newState = !intercept.wanted()
+					intercept.set(newState)
 				}
 				log.Printf("midi chord: intercept_toggle → enabled=%v", newState)
 				decoded := "intercept_toggle:false"
@@ -1263,20 +1226,14 @@ func initMidiChords() {
 			CCs:         []uint8{CCShift, CCSet}, // cc=49 (Shift) + cc=80 (Set)
 			Description: "Open preset browser (Shadow UI Browse tab)",
 			action: func() {
-				data := ensureMidiFilt()
-				interceptOn := data != nil && data[4] == 1
-				if interceptOn {
+				if intercept.wanted() {
 					// Already active — toggle off: stop shadow UI and disable intercept.
-					if data != nil {
-						data[4] = 0
-					}
+					intercept.set(false)
 					log.Printf("midi chord: browser_open → intercept off")
 					shadowUIStop()
 					return
 				}
-				if data != nil {
-					data[4] = 1
-				}
+				intercept.set(true)
 				log.Printf("midi chord: browser_open → intercept on, Browse tab")
 				go clearAllLEDs(CCSettings)
 				shadowUIStart()
@@ -1446,28 +1403,16 @@ func exclusiveLED(cc, color uint8) {
 	})
 }
 
-// allButtonCCs is the complete list of CC-addressable buttons on Push 3 with
-// LEDs, except CCUserMode. Encoder rotation CCs (71–79, 14) are omitted --
-// they have no LED.
-//
-// CCUserMode is deliberately excluded: unlike every other button here, CC 59
-// is also the identity of Push 3's firmware MODE_SWITCH toggle -- the
-// physical button's own press/release and its mode-switch broadcast travel
-// over the same hardware port this file writes LED clears to directly
-// (sendSeqCC/sendSeqNote, push3Dest()). A generic CC 59 = 0 write landing
-// while the firmware is mid-processing a real button press was found to
-// reliably wedge the device (stuck routing every control to the User Port,
-// no software recovery, only a power cycle) -- see
-// ableton-push-hack's docs/push3-internals.md, "User Mode", and
-// push-hack-slate's investigation. Found 2026-12-23; CC 59's own LED simply
-// never gets touched by the generic clear/restore path now.
+// allButtonCCs is the complete list of CC-addressable buttons on Push 3 with LEDs.
+// Encoder rotation CCs (71–79, 14) are omitted — they have no LED.
+// CCUserMode is also the firmware's mode button: see skipLED (intercept.go).
 var allButtonCCs = []uint8{
 	// Screen top buttons
 	102, 103, 104, 105, 106, 107, 108, 109,
 	// Screen bottom buttons
 	20, 21, 22, 23, 24, 25, 26, 27,
 	// Top-right cluster
-	CCSet, CCSettings, CCHelp,
+	CCSet, CCSettings, CCHelp, CCUserMode,
 	// View buttons
 	CCDeviceView, CCMixerView, CCClipView, CCSessionView,
 	// Modifiers
@@ -1501,7 +1446,7 @@ var allButtonCCs = []uint8{
 func clearLEDsBut(exceptCC uint8, keep map[uint8]bool, pads bool) {
 	ledsCleared.Store(true)
 	for _, cc := range allButtonCCs {
-		if cc == exceptCC || keep[cc] {
+		if cc == exceptCC || keep[cc] || skipLED(cc) {
 			continue
 		}
 		if err := sendSeqCC(0, cc, 0); err != nil {
@@ -1528,7 +1473,7 @@ func clearAllLEDs(exceptCC uint8) {
 	ledsCleared.Store(true) // see led_restore.go
 	// CC buttons
 	for _, cc := range allButtonCCs {
-		if cc == exceptCC {
+		if cc == exceptCC || skipLED(cc) {
 			continue
 		}
 		if err := sendSeqCC(0, cc, 0); err != nil {
@@ -1816,9 +1761,9 @@ func handleMidiFilter(w http.ResponseWriter, r *http.Request) {
 	if body.Enabled {
 		pass = setMidiFiltPass(data, body.PassCC)
 		ledsCleared.Store(true)
-		data[4] = 1
+		intercept.set(true)
 	} else {
-		data[4] = 0
+		intercept.set(false)
 		setMidiFiltPass(data, nil)
 	}
 	if pass == nil {
@@ -1830,7 +1775,7 @@ func handleMidiFilter(w http.ResponseWriter, r *http.Request) {
 // GET /api/midi/filter — current filter state
 func handleMidiFilterStatus(w http.ResponseWriter, r *http.Request) {
 	data := ensureMidiFilt()
-	enabled := data != nil && data[4] == 1
+	enabled := intercept.wanted() // in User mode: on again when Push is back in Live mode
 	pass := []int{}
 	if data != nil {
 		pass = midiFiltPassList(data)

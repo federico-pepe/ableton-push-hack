@@ -23,9 +23,7 @@ var vst3 = newVst3()
 func newVst3() *vst3scan.Ctl {
 	c := vst3scan.New()
 	c.BeforeStop = func() {
-		if filt := ensureMidiFilt(); filt != nil {
-			filt[4] = 0
-		}
+		intercept.set(false)
 		shadowUIStop()
 	}
 	return c

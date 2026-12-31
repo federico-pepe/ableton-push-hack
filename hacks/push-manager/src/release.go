@@ -25,8 +25,8 @@ import (
 // to Push3. It reports whether anything had to change.
 func releaseSurface() bool {
 	changed := false
-	if data := ensureMidiFilt(); data != nil && data[4] != 0 {
-		data[4] = 0
+	if data := ensureMidiFilt(); data != nil && intercept.wanted() {
+		intercept.set(false)
 		setMidiFiltPass(data, nil)
 		changed = true
 	}

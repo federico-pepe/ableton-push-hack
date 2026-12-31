@@ -408,9 +408,7 @@ func shadowUISwitchTo(id string) {
 // MIDI intercept OFF (so pads/keys play the new device) and stops the UI,
 // mirroring the intercept-OFF path. Shows a brief confirmation OSD.
 func shadowUIExitAfterLoad(name string) {
-	if filt := ensureMidiFilt(); filt != nil {
-		filt[4] = 0
-	}
+	intercept.set(false)
 	shadowUIStop()
 	select {
 	case osdCh <- OSDRequest{
@@ -1183,22 +1181,16 @@ func (mp *MidiPanel) handleTabReenter() {
 	}
 }
 
-// midiInterceptEnabled reads the current intercept state from shm.
+// midiInterceptEnabled: the intercept is on, or waits for Live mode (intercept.go).
 func midiInterceptEnabled() bool {
-	data := ensureMidiFilt()
-	return data != nil && data[4] == 1
+	return intercept.wanted()
 }
 
 func (mp *MidiPanel) toggleIntercept() {
-	data := ensureMidiFilt()
-	if data == nil {
+	if ensureMidiFilt() == nil {
 		return
 	}
-	if data[4] != 1 {
-		data[4] = 1
-	} else {
-		data[4] = 0
-	}
+	intercept.set(!intercept.wanted())
 	go updateBotLEDs(mp)
 }
 
