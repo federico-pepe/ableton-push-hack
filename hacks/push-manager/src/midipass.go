@@ -1,8 +1,8 @@
 // midipass.go -- what an app that owns the surface still leaves to Live,
 // beyond midiflt's pass_cc (push_hook.c, "midipass"):
 //
-//   - the pads: notes 36-99, their pressure and the touch strip go to Live,
-//     and Live keeps lighting the pads. An app that edits a device (the
+//   - the pads: notes 36-99, their pressure and slide, and the touch strip go
+//     to Live, and Live keeps lighting the pads. An app that edits a device (the
 //     screen, the encoders, the rows above and below it) keeps Push's whole
 //     playing UX under it: scales, layouts, Note Repeat, drum racks, the
 //     sequencer. A session asks with pads=1 (pmclient.SurfaceHandler.Pads).

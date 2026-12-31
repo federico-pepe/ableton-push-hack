@@ -15,6 +15,10 @@ between minor versions).
 - PushHack Remote Script (0.5.3): `session.fire_clip`/`stop_clip` take an optional `quantized: false` to force `clip_trigger_quantization` to 0 (None) for that call instead of waiting for the next launch-quantization boundary (commonly 1 bar). Needed by push-hack-slate's Song Mode sequencer: it drives its own playhead and fires/stops clips to match it directly, so a delayed stop meant audio kept playing after Slate had already decided it should stop.
 - PushHack Remote Script (0.5.4): `transport.get` gains `name`, the Live Set's own `Song.name`. Needed by push-hack-slate's multi-song support, to default a newly-saved song's name to the Set it came from instead of a plain counter.
 
+### Fixed
+
+- push-display: while an app owned the surface and left the pads to Live (`pads=1`), notes, pressure and pitch bend got to Live, but slide did not. In MPE mode, slide is CC 74 on the channel of the pad, and the hook read it as the fourth encoder. CC 74 now goes to Live with the pads, on all channels but channel 1. On channel 1 it is still the encoder, and the app keeps it. Restart Push3 to load the new `push_hook.so`.
+
 ## [0.2.1-alpha] - 2026-12-10
 
 Push Manager gets an Advanced mode to browse `/data`, and Push Hack Home and the catalog get fixes.
