@@ -36,7 +36,8 @@ Help. Full behaviour: push-manager's README, "Push Hack Home".
   when it no longer does, with a `: ping` comment every second. While the
   session is open the app is RUNNING in Home; if it closes while the app
   owns the surface, Home takes over. A newer session for the same app
-  replaces the older.
+  replaces the older. With `&pads=1`, the pads stay with Live while the app
+  owns the surface: notes, pressure, slide (MPE) and the touch strip.
 - **The app's calls.** `POST /api/surface/status` (`{"app", "lines"}`, the
   card's two lines), `/api/surface/input` (`{"app", "input": bool}`,
   screen only or the whole surface), `/api/surface/leave` (`{"app", "to":

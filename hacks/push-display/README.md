@@ -17,6 +17,11 @@ neutralize MIDI into Live. Not a daemon — it lives inside Push3.
   overwrites each event's `type` with `0` (`SND_SEQ_EVENT_NONE`) so Live sees no input. SysEx (`0x82`) and
   Active Sensing (`0x28`) always pass through. Buttons listed in `pass_cc` (for example Play 85 and
   Record 86) still reach Live.
+- **Pads left to Live** — an app that owns the surface can leave the pads to Live (`pads=1` in its
+  session, `Pads` in `pmclient.SurfaceHandler`). push-manager writes this to the `midipass` file. Then
+  these events also reach Live: pad notes (36-99) and their pressure, pitch bend, CC 1 (the touch strip
+  as a mod wheel), and slide. Slide is CC 74 on the channel of the pad in MPE mode. CC 74 on channel 1 is
+  the fourth encoder, so the app keeps it.
 - **LED hold-back** — while `midiflt->enabled`, Push3's own pad and button LED writes are held back, so a
   hack that owns the surface keeps its colours. Push3 writes them as note and controller events straight
   to its `/dev/snd/seq` file descriptor, so the hook filters `write()` on that descriptor (in Push3 only).
