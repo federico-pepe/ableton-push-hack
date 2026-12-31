@@ -621,6 +621,9 @@ func (midiSeqHandler) VarLen(evType uint8, src alsaseq.Addr, payload []byte) {
 	if evType != alsaseq.EvSysEx {
 		return
 	}
+	if user, ok := parseModeSwitch(payload); ok {
+		intercept.modeSwitch(user)
+	}
 	if power.observe(payload, time.Now()) { // power.go, release.go
 		go surface.PowerPress()
 	}
@@ -1193,15 +1196,10 @@ func initMidiChords() {
 			CCs:         []uint8{49, 30}, // cc=49 (0x31) + cc=30 (0x1E)
 			Description: "Toggle MIDI intercept",
 			action: func() {
-				data := ensureMidiFilt()
 				newState := false
-				if data != nil {
-					if data[4] == 0 {
-						data[4] = 1
-						newState = true
-					} else {
-						data[4] = 0
-					}
+				if ensureMidiFilt() != nil {
+					newState = !intercept.wanted()
+					intercept.set(newState)
 				}
 				log.Printf("midi chord: intercept_toggle → enabled=%v", newState)
 				decoded := "intercept_toggle:false"
@@ -1228,20 +1226,14 @@ func initMidiChords() {
 			CCs:         []uint8{CCShift, CCSet}, // cc=49 (Shift) + cc=80 (Set)
 			Description: "Open preset browser (Shadow UI Browse tab)",
 			action: func() {
-				data := ensureMidiFilt()
-				interceptOn := data != nil && data[4] == 1
-				if interceptOn {
+				if intercept.wanted() {
 					// Already active — toggle off: stop shadow UI and disable intercept.
-					if data != nil {
-						data[4] = 0
-					}
+					intercept.set(false)
 					log.Printf("midi chord: browser_open → intercept off")
 					shadowUIStop()
 					return
 				}
-				if data != nil {
-					data[4] = 1
-				}
+				intercept.set(true)
 				log.Printf("midi chord: browser_open → intercept on, Browse tab")
 				go clearAllLEDs(CCSettings)
 				shadowUIStart()
@@ -1413,6 +1405,7 @@ func exclusiveLED(cc, color uint8) {
 
 // allButtonCCs is the complete list of CC-addressable buttons on Push 3 with LEDs.
 // Encoder rotation CCs (71–79, 14) are omitted — they have no LED.
+// CCUserMode is also the firmware's mode button: see skipLED (intercept.go).
 var allButtonCCs = []uint8{
 	// Screen top buttons
 	102, 103, 104, 105, 106, 107, 108, 109,
@@ -1453,7 +1446,7 @@ var allButtonCCs = []uint8{
 func clearLEDsBut(exceptCC uint8, keep map[uint8]bool, pads bool) {
 	ledsCleared.Store(true)
 	for _, cc := range allButtonCCs {
-		if cc == exceptCC || keep[cc] {
+		if cc == exceptCC || keep[cc] || skipLED(cc) {
 			continue
 		}
 		if err := sendSeqCC(0, cc, 0); err != nil {
@@ -1480,7 +1473,7 @@ func clearAllLEDs(exceptCC uint8) {
 	ledsCleared.Store(true) // see led_restore.go
 	// CC buttons
 	for _, cc := range allButtonCCs {
-		if cc == exceptCC {
+		if cc == exceptCC || skipLED(cc) {
 			continue
 		}
 		if err := sendSeqCC(0, cc, 0); err != nil {
@@ -1768,9 +1761,9 @@ func handleMidiFilter(w http.ResponseWriter, r *http.Request) {
 	if body.Enabled {
 		pass = setMidiFiltPass(data, body.PassCC)
 		ledsCleared.Store(true)
-		data[4] = 1
+		intercept.set(true)
 	} else {
-		data[4] = 0
+		intercept.set(false)
 		setMidiFiltPass(data, nil)
 	}
 	if pass == nil {
@@ -1782,7 +1775,7 @@ func handleMidiFilter(w http.ResponseWriter, r *http.Request) {
 // GET /api/midi/filter — current filter state
 func handleMidiFilterStatus(w http.ResponseWriter, r *http.Request) {
 	data := ensureMidiFilt()
-	enabled := data != nil && data[4] == 1
+	enabled := intercept.wanted() // in User mode: on again when Push is back in Live mode
 	pass := []int{}
 	if data != nil {
 		pass = midiFiltPassList(data)

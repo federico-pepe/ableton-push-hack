@@ -207,6 +207,9 @@ type deviceIO struct {
 	padsLive bool // the owner leaves the pads to Live: they show Live's lights
 }
 
+// intercept turns the MIDI neutering on or off. In User mode "on" waits for
+// Live mode (intercept.go); the pass list is written now either way, the
+// hook reads it only with the intercept on.
 func (d *deviceIO) intercept(on bool, pass []int) {
 	data := ensureMidiFilt()
 	if data == nil {
@@ -218,7 +221,7 @@ func (d *deviceIO) intercept(on bool, pass []int) {
 	} else {
 		setMidiPass(nil)
 	}
-	data[4] = map[bool]byte{true: 1, false: 0}[on]
+	intercept.set(on)
 }
 
 func takeDisplay() {
@@ -424,8 +427,7 @@ func (d *deviceIO) closeTool() {
 // held a power press in Live changes nothing, LEDs included.
 func (d *deviceIO) releaseHeld() {
 	d.closeTool()
-	data := ensureMidiFilt()
-	if (data != nil && data[4] != 0) || shmGetMode() != ModePassthrough {
+	if intercept.wanted() || shmGetMode() != ModePassthrough {
 		d.release()
 	}
 }
@@ -449,7 +451,7 @@ func (d *deviceIO) startApp(id string) {
 // old hack through /api/display/mode or /api/midi/filter, not direct display.
 func (d *deviceIO) liveOwns() bool {
 	data := ensureMidiFilt()
-	return data != nil && data[4] == 0 && shmGetMode() == 0 && !shadowUIIsActive() && !directDisplayOn()
+	return data != nil && !intercept.wanted() && shmGetMode() == 0 && !shadowUIIsActive() && !directDisplayOn()
 }
 
 // tapLive presses a button in Live once the surface is back: the press the

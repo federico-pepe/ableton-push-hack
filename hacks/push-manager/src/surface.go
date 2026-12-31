@@ -353,10 +353,22 @@ func (s *Surface) Open(id string) error {
 	if s.own == ownApp && s.app != id {
 		return fmt.Errorf("the surface belongs to %s", s.app)
 	}
-	if s.find(id) < 0 {
+	i := s.find(id)
+	if i < 0 {
 		return fmt.Errorf("no entry %q", id)
 	}
-	if s.own == ownOutside {
+	// open(id) already has its own direct outside -> running-app path
+	// (closeTool + take with the real pass list, no Home involved) for
+	// exactly this case, below. Detouring through Home unconditionally
+	// first meant that path was unreachable from here: Home's own screen
+	// flashed on Push's display before the app's first frame landed --
+	// confirmed visible on device (push-hack-slate's User mode,
+	// 2026-12-23) even though nothing ever asked to see Home. Only take
+	// the Home detour when open(id) will need it anyway (a non-app entry,
+	// or an app that still needs starting).
+	e := s.entries()[i]
+	needsHome := !e.App || s.sessions[id] == nil
+	if s.own == ownOutside && needsHome {
 		s.toHome("")
 	}
 	s.open(id)

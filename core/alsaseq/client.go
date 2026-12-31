@@ -77,6 +77,28 @@ func (c *Client) Subscribe(src Addr) error {
 	return nil
 }
 
+// ConnectTo is Subscribe in reverse: it makes our port the SENDER and dst
+// the DESTINATION, instead of a source we receive from. A direct write
+// (SendNote/SendCC/WriteEvent) reaches some destination ports unsolicited —
+// confirmed for Push 3's Live Port, which is why push-manager's LED API
+// never needed this — but others reject an unconnected sender with ENODEV;
+// confirmed for Push 3's User Port (see docs/push3-internals.md, "User
+// Mode"). Call this once before writing to such a port. errors.Is(err,
+// syscall.EBUSY) means it's already connected, not a real failure.
+func (c *Client) ConnectTo(dst Addr) error {
+	sub := make([]byte, SubSize)
+	sub[SubOffSenderClient] = c.id
+	sub[SubOffSenderPort] = c.port
+	sub[SubOffDestClient] = dst.Client
+	sub[SubOffDestPort] = dst.Port
+
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(c.fd),
+		IoctlSubscribePort, uintptr(unsafe.Pointer(&sub[0]))); errno != 0 {
+		return fmt.Errorf("SUBSCRIBE_PORT ioctl (connect to %+v): %w", dst, errno)
+	}
+	return nil
+}
+
 // SetName sets the client name shown in /proc/asound/seq/clients and
 // aconnect (default "Client-<id>"). Live's port list on Push shows the PORT
 // name, so this is for diagnosis, not for the user. Longer names are cut

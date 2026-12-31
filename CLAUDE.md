@@ -102,6 +102,32 @@ push-manager can install a newer Push Hack release (`hacks/push-manager/src/upda
 - The helper runs from the old binary (`push-manager.prev`). The new binary is only trusted after it answers with the target `hack_version`.
 - A release must keep `-version` printing the release number, and `/api/status` returning `hack_version`. An update checks both.
 
+## User Mode can get stuck
+
+Push 3's firmware User mode (`0x0A` MODE_SWITCH sysex, or the physical User
+Mode button — both do the same thing) reroutes every pad/button/encoder/wheel
+event from the Live Port to the User Port, confirmed useful for a hack that
+wants raw control-surface input (`docs/push3-internals.md`, "User Mode").
+The physical button itself is detectable too: it sends `CC 59` plus the
+firmware echoing the `0x0A` sysex on both ports, instantly and reliably in
+every later retest (an initial test the same day saw neither — unresolved,
+trust the repeated result).
+
+**Rule: the MIDI intercept is never on in User mode.** Turning it on there
+wedged the firmware (found 2026-12-23). Hardware has already rerouted input
+away from Live, so the intercept has no use there. All code switches the
+intercept through `intercept.set` (push-manager `intercept.go`). Never write
+`midiflt` byte 4 directly. The gate keeps the intercept off in User mode, and
+switches it on again when Push is back in Live mode if the owner still holds
+the buttons. Use `intercept.wanted()` to ask whether someone holds the
+buttons. A clear of all LEDs leaves CC 59 alone in User mode and for 1 s after
+a switch (`skipLED`). Full story: `docs/push3-internals.md`, "User Mode".
+
+**If it ever wedges again anyway:** `ssh root@push.local`,
+`/etc/init.d/push3 stop` then `start` restarts Live (**loses unsaved
+changes**) but is confirmed **not** to fix this specific wedge — go
+straight to a full power cycle.
+
 ## USB-A port safety
 
 **Fix (in `midi.go`):** `waitForBootSettle()` defers all `/dev/snd` access until uptime ≥ 30s. Opening ALSA seq during the cold-boot USB-A enumeration window (~3–15s) wedges the port permanently until power-cycle. HTTP server starts immediately; MIDI/LED/Shadow-UI come online ~30s after cold boot.

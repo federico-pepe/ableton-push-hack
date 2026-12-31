@@ -327,6 +327,27 @@ func TestSurfaceLegacyAndOpen(t *testing.T) {
 	}
 }
 
+// Open from Live to a running app goes straight there: Home's frame must not
+// flash first. A stopped app still needs Home, for its STARTING line.
+func TestSurfaceOpenSkipsHome(t *testing.T) {
+	b := newBench()
+	b.SessionOpen("riffs", []int{85})
+	if err := b.Open("riffs"); err != nil || b.app != "riffs" {
+		t.Fatalf("open riffs: %v, app %q", err, b.app)
+	}
+	if b.io.covers != 0 || b.io.view.Entries != nil {
+		t.Error("Home was drawn on the way to a running app")
+	}
+	if !slices.Equal(b.io.pass, []int{85}) {
+		t.Errorf("pass list %v, want the app's", b.io.pass)
+	}
+	b.rules(t, "opened from Live")
+	b.Leave("riffs", "live") //nolint:errcheck
+	if err := b.Open("stacks"); err != nil || b.own != ownHome || b.starting != "stacks" {
+		t.Errorf("a stopped app: %v, owner %s, starting %q", err, b.own, b.starting)
+	}
+}
+
 func TestSurfacePowerPress(t *testing.T) {
 	b := newBench()
 	b.SessionOpen("riffs", nil)

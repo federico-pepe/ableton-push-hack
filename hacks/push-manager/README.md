@@ -48,7 +48,7 @@ Web-based file browser for Ableton Push 3. Lets you browse, upload, download, re
 | `GET` | `/api/midi/events?n=<N>` | Return last N MIDI events from ring buffer (default 50). JSON: `{connected, total, write_idx, events[]}` |
 | `GET` | `/api/midi/stream` | SSE stream of live MIDI events. Sends `event: connected` on open, then `data: {json}` per event. |
 | `POST` | `/api/midi/filter` | Set MIDI intercept (409 while Push Hack Home or an app owns the surface, unless from the owning app). JSON body: `{"enabled": true\|false, "pass_cc": [85, 86]}`. `pass_cc` (CC 0-87) lists buttons that still reach Live while intercept is on; it is replaced on every enable and cleared on disable. Enabling through this API also means a hack paints the LEDs, so push-manager repaints Live's LEDs when the filter goes off. Writes to `midiflt` shm file read by push_hook.so. When enabled, the `snd_seq_event_input` hook inside Push3's process neutralizes Note On/Off, CC, Poly Pressure, Program Change, Channel Pressure, and Pitch Bend events (types 6–13) before RtMidi reads them — Live sees no input. SysEx and Active Sensing always pass through. When intercept goes off after the LEDs were cleared (Shadow UI, chord), push-manager repaints Push's button and pad LEDs by sending Shift and a pad-mode change to Push3's own MIDI input (see `docs/push3-internals.md`, "LED state after intercept OFF"). |
-| `GET` | `/api/midi/filter/status` | Returns `{"enabled": true\|false, "available": bool, "pass_cc": [...]}` — current MIDI intercept state. |
+| `GET` | `/api/midi/filter/status` | Returns `{"enabled": true\|false, "available": bool, "pass_cc": [...]}` — current MIDI intercept state. In User mode, `enabled` is `true` if a hack asked for the intercept, but the intercept stays off until Push is back in Live mode. |
 | `GET` | `/api/midi/ports` | Returns array of ALSA sequencer ports: `[{client, port, name, active, writable}]`. Parses `/proc/asound/seq/clients`. Default lists **readable** ports (for input subscription); `?writable=1` lists **writable** ports (for remap output destinations). |
 | `POST` | `/api/midi/subscribe` | Switch subscription target. Body: `{"client": 16, "port": 0}`. Closes current seq fd to interrupt blocked read; goroutine restarts with new target. |
 | `GET` | `/api/midi/chords` | List registered hardware chord bindings: `[{name, ccs, description}]`. |
@@ -654,6 +654,10 @@ could swallow your Shift release before Push3 read it: Live then thought
 Shift was still held, and Play inside an app arrived as Shift + Play,
 which does nothing.
 
+In Push's User mode the intercept is always off (`intercept.go`). If an app
+holds the buttons when Push goes back to Live mode, push-manager switches the
+intercept on again after 120 ms. See `docs/push3-internals.md`, "User Mode".
+
 ### Home
 
 Home shows eight entries a page, one in each screen column under its top
@@ -925,7 +929,7 @@ GET    /api/midi/led/states   → {"states": {"102": 127, "20": 0, ...}}
 DELETE /api/midi/led/states   → {"cleared": N}   (turns off all active LEDs, clears map)
 ```
 
-**On intercept ON:** the chord action calls `clearAllLEDs(CCSettings)` as a goroutine. Sends CC value=0 to every known button CC (~40 buttons) except Settings (CC 30). Also sends Note velocity=0 to all 64 pad notes (36–99), clearing the pad grid LEDs. Finally explicitly sends CC value=127 to Settings — lighting it as a persistent visual anchor indicating intercept is active. `ledToggleState` reset to `{CCSettings: 127}`. Push firmware does not restore LEDs while intercept is active — our code owns them until intercept is turned OFF.
+**On intercept ON:** the chord action calls `clearAllLEDs(CCSettings)` as a goroutine. Sends CC value=0 to every known button CC (~40 buttons) except Settings (CC 30). Also sends Note velocity=0 to all 64 pad notes (36–99), clearing the pad grid LEDs. Finally explicitly sends CC value=127 to Settings — lighting it as a persistent visual anchor indicating intercept is active. The User button (CC 59) is not written in User mode, or for 1 second after a mode switch. `ledToggleState` reset to `{CCSettings: 127}`. Push firmware does not restore LEDs while intercept is active — our code owns them until intercept is turned OFF.
 
 ---
 

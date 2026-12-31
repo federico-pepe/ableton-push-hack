@@ -126,10 +126,7 @@ func watchInterceptOff() {
 	wasOn := false
 	for {
 		time.Sleep(100 * time.Millisecond)
-		on := false
-		if filt := ensureMidiFilt(); filt != nil {
-			on = filt[4] == 1
-		}
+		on := intercept.wanted() // User mode's pause is not an off: the owner keeps the LEDs
 		if wasOn && !on {
 			go func() {
 				time.Sleep(ledRestoreDelay)
