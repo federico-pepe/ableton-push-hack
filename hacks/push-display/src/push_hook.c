@@ -186,7 +186,8 @@ typedef struct __attribute__((packed)) {
  * What a hack that owns the surface still leaves to Live, beyond pass_cc:
  *
  *   pads     the pads (notes 36-99), their pressure and the touch strip
- *            (pitch bend, and CC 1 in its mod wheel mode) reach Live, and
+ *            (pitch bend, and CC 1 in its mod wheel mode) reach Live, with
+ *            a pad's slide (CC 74 on the pad's own channel in MPE), and
  *            Live keeps lighting the pads. An app that only
  *            draws the screen and owns the encoders and the buttons above
  *            and below it (a device editor) keeps Push's whole playing UX:
@@ -637,17 +638,22 @@ ssize_t write(int fd, const void *buf, size_t n) {
  * strip) sends its position as CC 1, where it otherwise sends pitch bend. */
 #define STRIP_MOD_CC 1
 
+/* PAD_SLIDE_CC: a pad's slide in MPE mode: CC 74 on the pad's own channel.
+ * The same number on channel 1 is the fourth encoder, which is the hack's. */
+#define PAD_SLIDE_CC 74
+
 /* input_passes: whether an event from Push's hardware still reaches Live
  * while a hack owns the surface (snd_seq_event_t: type at offset 0, a
  * note's number at 17, a controller's number, a uint32, at 20: 16 to the
- * data union, then channel and 3 bytes of padding). */
+ * data union, where the channel is, and 3 bytes of padding). */
 static int input_passes(const uint8_t *e) {
     switch (e[0]) {
     case 10: { /* SND_SEQ_EVENT_CONTROLLER */
         uint32_t cc;
         memcpy(&cc, e + 20, sizeof cc);
-        /* a pass-through button, or the touch strip as a mod wheel */
-        return pass_cc_num(cc) || (pass_pads() && cc == STRIP_MOD_CC);
+        /* a pass-through button, the touch strip as a mod wheel, or a pad's slide */
+        return pass_cc_num(cc) ||
+               (pass_pads() && (cc == STRIP_MOD_CC || (cc == PAD_SLIDE_CC && e[16] != 0)));
     }
     case  6: /* SND_SEQ_EVENT_NOTEON    */
     case  7: /* SND_SEQ_EVENT_NOTEOFF   */

@@ -73,9 +73,16 @@ int main(void) {
         if (in[i].type >= 6 && in[i].type <= 8) e[17] = (unsigned char)in[i].n;
         if (input_passes(e) != in[i].want) { printf("input type %u n %u: %d, want %d\n", in[i].type, in[i].n, input_passes(e), in[i].want); bad = 1; }
     }
+    { /* CC 74: a pad's slide on the pad's own channel, the fourth encoder on channel 1 */
+        unsigned char e[28];
+        ev(e, 10, 0, 74); e[16] = 3; if (!input_passes(e)) { puts("a pad's slide (CC 74, channel 4) held"); bad = 1; }
+        ev(e, 10, 0, 74); e[16] = 0; if (input_passes(e)) { puts("the fourth encoder (CC 74, channel 1) reached Live"); bad = 1; }
+        ev(e, 10, 0, 20); e[16] = 3; if (input_passes(e)) { puts("CC 20 on a pad's channel passed"); bad = 1; }
+    }
     mp.pads = 0; /* pads off: the strip, its mod wheel and the pads stay the hack's */
     {
         unsigned char e[28];
+        ev(e, 10, 0, 74); e[16] = 3; if (input_passes(e)) { puts("a pad's slide passed with pads off"); bad = 1; }
         ev(e, 10, 0, 1); if (input_passes(e)) { puts("CC 1 passed with pads off"); bad = 1; }
         ev(e, 13, 0, 0); if (input_passes(e)) { puts("pitch bend passed with pads off"); bad = 1; }
     }

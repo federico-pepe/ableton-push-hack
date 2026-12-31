@@ -45,8 +45,8 @@ type SurfaceHandler struct {
 	// OnFocusInfo, if set, also runs on every focus, with what push-manager
 	// says about it. Optional: an app that needs none of it leaves it nil.
 	OnFocusInfo func(FocusInfo)
-	// Pads: while the app owns the surface, the pads, their pressure and the
-	// touch strip stay Live's (Push's own playing UX under the app). Put the
+	// Pads: while the app owns the surface, the pads, their pressure and
+	// slide, and the touch strip stay Live's (Push's own playing UX under the app). Put the
 	// pad-mode buttons (Note, Session, Layout, Scale, Repeat, Accent, the
 	// octaves and the repeat rates) in the pass list too. Needs push-manager
 	// and push-display from push-hack 0.1.25 on; an older one ignores it.

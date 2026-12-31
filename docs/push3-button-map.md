@@ -211,6 +211,9 @@ Row 1 (bot):  36  37  38  39  40  41  42  43
 
 Velocity = pressure (1–127). Aftertouch = poly pressure (0xA0).
 
+In MPE mode, each note has a channel of its own. Slide is CC 74 on that channel.
+CC 74 on channel 1 is encoder 4.
+
 ---
 
 ## Notes
