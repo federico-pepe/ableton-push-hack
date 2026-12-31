@@ -15,6 +15,11 @@ between minor versions).
 - PushHack Remote Script (0.5.3): `session.fire_clip`/`stop_clip` take an optional `quantized: false` to force `clip_trigger_quantization` to 0 (None) for that call instead of waiting for the next launch-quantization boundary (commonly 1 bar). Needed by push-hack-slate's Song Mode sequencer: it drives its own playhead and fires/stops clips to match it directly, so a delayed stop meant audio kept playing after Slate had already decided it should stop.
 - PushHack Remote Script (0.5.4): `transport.get` gains `name`, the Live Set's own `Song.name`. Needed by push-hack-slate's multi-song support, to default a newly-saved song's name to the Set it came from instead of a plain counter.
 
+### Fixed
+
+- `core/livedevice`: pitch bend did not get to a device. The plugin compared the controller number from Live with the wrong constant. The touch strip and MPE bend now work.
+- `core/livedevice`: mod wheel, pressure and sustain always came in on channel 1. Pitch bend, mod wheel, pressure, sustain and slide (CC 74, new) now come in on the channel that Live sends them on. With MPE, an engine can thus bend and shape each note separately. **An engine that reads these messages only on channel 1 must now read all 16 channels.** A hack gets this change when it ships the new `livedevice.so`. Docs: `docs/live-devices.md`, "MIDI input and MPE".
+
 ## [0.2.1-alpha] - 2026-12-10
 
 Push Manager gets an Advanced mode to browse `/data`, and Push Hack Home and the catalog get fixes.
