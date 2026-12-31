@@ -101,6 +101,39 @@ track, and on the track it should play, set *MIDI From* to
 `<that track>` and `<rack> | <device> | <plugin>`. This drives Live's own
 instruments too.
 
+## MIDI input and MPE
+
+An `Instrument` or `MIDI` device gets these messages in `Block.Events`:
+
+| Message | Bytes |
+|---------|-------|
+| Note on, note off | `0x90`, `0x80` |
+| Poly pressure | `0xA0` |
+| Pitch bend (14 bits) | `0xE0` |
+| Mod wheel | `0xB0`, CC 1 |
+| Channel pressure | `0xD0` |
+| Sustain | `0xB0`, CC 64: 127 or 0 |
+| Slide | `0xB0`, CC 74 |
+
+Other controllers do not get to the device.
+
+Each message keeps its MIDI channel, in the low 4 bits of the first byte. With
+MPE, each note has a channel of its own. The bend, pressure and slide on that
+channel apply only to that note.
+
+If an engine does not know MPE, ignore the channel: clear the low 4 bits of the
+first byte. Do not read channel 1 only, or the engine misses the bend, pressure
+and slide of MPE notes. In older versions of the plugin, pitch bend did not get
+to the device, and the other controllers always came in on channel 1.
+
+VST3 has no controller events. The plugin thus has 5 hidden parameters for each
+of the 16 channels (80 in total). Push does not show them. On a Push 3 with Live
+13.0b29, a large device still showed 128 parameters.
+
+If a hack owns the surface and leaves the pads to Live (`Pads` in
+`pmclient.SurfaceHandler`), slide also needs a `push_hook.so` that lets it
+through. See the push-display README.
+
 ## Your view instead of Push's device view
 
 A hack can also draw its own view of its devices on Push's screen (a Push

@@ -17,6 +17,8 @@ between minor versions).
 
 ### Fixed
 
+- `core/livedevice`: pitch bend did not get to a device. The plugin compared the controller number from Live with the wrong constant. The touch strip and MPE bend now work.
+- `core/livedevice`: mod wheel, pressure and sustain always came in on channel 1. Pitch bend, mod wheel, pressure, sustain and slide (CC 74, new) now come in on the channel that Live sends them on. With MPE, an engine can thus bend and shape each note separately. **An engine that reads these messages only on channel 1 must now read all 16 channels.** A hack gets this change when it ships the new `livedevice.so`. Docs: `docs/live-devices.md`, "MIDI input and MPE".
 - push-display: while an app owned the surface and left the pads to Live (`pads=1`), notes, pressure and pitch bend got to Live, but slide did not. In MPE mode, slide is CC 74 on the channel of the pad, and the hook read it as the fourth encoder. CC 74 now goes to Live with the pads, on all channels but channel 1. On channel 1 it is still the encoder, and the app keeps it. Restart Push3 to load the new `push_hook.so`.
 
 ## [0.2.1-alpha] - 2026-12-10

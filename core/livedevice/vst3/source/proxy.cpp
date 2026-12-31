@@ -46,7 +46,12 @@ using namespace Steinberg::Vst;
 namespace livedevice {
 
 // hidden parameters that carry MIDI controllers (VST3 has no CC events)
-enum : ParamID { kPitchBend = 1000, kModWheel = 1001, kPressure = 1002, kSustain = 1003 };
+// Channel 1 keeps the four numbers it always had; its slide (CC 74) and the
+// other channels' five come after them, so that what MPE says of one note
+// (its bend, pressure and slide, on a channel of its own) reaches the device
+// as that note's.
+enum : ParamID { kPitchBend = 1000, kModWheel = 1001, kPressure = 1002, kSustain = 1003, kSlide = 1004, kChannels = 1010, kPerChannel = 5 };
+static inline ParamID midiParam(int ch, int what) { return ch == 0 ? kPitchBend + what : kChannels + (ch - 1) * kPerChannel + what; }
 
 static FUID uidOf(const ClassInfo& c, bool controller) {
     uint32 l[4] = {0, 0, 0, 0};
@@ -382,15 +387,21 @@ private:
             ParamValue v;
             if (q->getPoint(q->getPointCount() - 1, off, v) != kResultOk) continue;
             ParamID id = q->getParameterId();
+            uint8_t ch = 0;
+            if (id >= kChannels && id < kChannels + 15 * kPerChannel) {
+                ch = (uint8_t)(1 + (id - kChannels) / kPerChannel);
+                id = kPitchBend + (id - kChannels) % kPerChannel;
+            }
             switch (id) {
             case kPitchBend: {
                 int b = (int)std::lround(v * 16383);
-                addEvent(m, nev, off, {0xE0, (uint8_t)(b & 127), (uint8_t)(b >> 7)});
+                addEvent(m, nev, off, {(uint8_t)(0xE0 | ch), (uint8_t)(b & 127), (uint8_t)(b >> 7)});
                 continue;
             }
-            case kModWheel: addEvent(m, nev, off, {0xB0, 1, (uint8_t)std::lround(v * 127)}); continue;
-            case kPressure: addEvent(m, nev, off, {0xD0, (uint8_t)std::lround(v * 127)}); continue;
-            case kSustain: addEvent(m, nev, off, {0xB0, 64, (uint8_t)(v >= 0.5 ? 127 : 0)}); continue;
+            case kModWheel: addEvent(m, nev, off, {(uint8_t)(0xB0 | ch), 1, (uint8_t)std::lround(v * 127)}); continue;
+            case kPressure: addEvent(m, nev, off, {(uint8_t)(0xD0 | ch), (uint8_t)std::lround(v * 127)}); continue;
+            case kSustain: addEvent(m, nev, off, {(uint8_t)(0xB0 | ch), 64, (uint8_t)(v >= 0.5 ? 127 : 0)}); continue;
+            case kSlide: addEvent(m, nev, off, {(uint8_t)(0xB0 | ch), 74, (uint8_t)std::lround(v * 127)}); continue;
             }
             if (id >= norm_.size() || npar >= LD_IPC_MAXPAR) continue;
             norm_[id] = v;
@@ -569,18 +580,30 @@ public:
             parameters.addParameter(STR16("Mod Wheel"), nullptr, 0, 0, ParameterInfo::kIsHidden, kModWheel);
             parameters.addParameter(STR16("Pressure"), nullptr, 0, 0, ParameterInfo::kIsHidden, kPressure);
             parameters.addParameter(STR16("Sustain"), nullptr, 1, 0, ParameterInfo::kIsHidden, kSustain);
+            parameters.addParameter(STR16("Slide"), nullptr, 0, 0, ParameterInfo::kIsHidden, kSlide);
+            static const char* const names[kPerChannel] = {"Pitch Bend", "Mod Wheel", "Pressure", "Sustain", "Slide"};
+            for (int c = 1; c < 16; c++)
+                for (int k = 0; k < kPerChannel; k++) {
+                    String128 name;
+                    UString(name, 128).fromAscii((std::string(names[k]) + " " + std::to_string(c + 1)).c_str());
+                    parameters.addParameter(name, nullptr, k == 3 ? 1 : 0, k == 0 ? 0.5 : 0, ParameterInfo::kIsHidden, livedevice::midiParam(c, k));
+                }
         }
         return kResultOk;
     }
     tresult PLUGIN_API getMidiControllerAssignment(int32 bus, int16 ch, CtrlNumber cc, ParamID& id) override {
-        if (bus != 0 || (ci_->kind != "instrument" && ci_->kind != "midi")) return kResultFalse;
+        if (bus != 0 || ch < 0 || ch > 15 || (ci_->kind != "instrument" && ci_->kind != "midi")) return kResultFalse;
+        int what;
         switch (cc) {
-        case kPitchBend: id = livedevice::kPitchBend; return kResultTrue;
-        case kCtrlModWheel: id = livedevice::kModWheel; return kResultTrue;
-        case kAfterTouch: id = livedevice::kPressure; return kResultTrue;
-        case kCtrlSustainOnOff: id = livedevice::kSustain; return kResultTrue;
+        case Steinberg::Vst::kPitchBend: what = 0; break; // the host's 129, not this file's parameter of the same name
+        case kCtrlModWheel: what = 1; break;
+        case kAfterTouch: what = 2; break;
+        case kCtrlSustainOnOff: what = 3; break;
+        case kCtrlFilterResonance: what = 4; break; // CC 74, MPE's slide
+        default: return kResultFalse;
         }
-        return kResultFalse;
+        id = livedevice::midiParam(ch, what);
+        return kResultTrue;
     }
 
     OBJ_METHODS(Controller, EditController)
